@@ -1,0 +1,29 @@
+/* Pictures. Colours and fonts come from styles.css. */
+.sprite { display: block; flex: none; image-rendering: pixelated; }
+/* An icon is a sprite inside a line of text. */
+.sprite.icon { display: inline-block; }
+
+/* ---------- the island ---------- */
+.scene-island { position: relative; min-width: 0; background: var(--night); border-bottom: 3px solid var(--ink); }
+.scene-pan { overflow: auto hidden; scrollbar-width: none; } .scene-view { position: relative; overflow: hidden; } .scene-island canvas, .scene-sky canvas, .arena-box canvas { display: block; image-rendering: pixelated; }
+.scene-doors button { position: absolute; padding: 0; border: 0; background: none; } .scene-doors button:focus-visible { outline: none; }
+.scene-doors span { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); padding: 3px 7px 4px; background: #0a1622e0; color: var(--foam); font: 400 13px/1.2 var(--mono); text-align: center; white-space: nowrap; }
+.scene-doors button:is(:hover, :focus-visible) span { background: var(--foam); color: var(--ink); } .scene-doors button.on span { background: var(--lantern); color: var(--ink); }
+.scene-doors.tight button:not(.on, :hover, :focus-visible) span { display: none; }
+/* The name of the last hut can be wider than the hut and the room beside it. */
+.scene-doors button:last-child span { left: min(50%, 100% + var(--room, 0px) - 58px); }
+
+/* ---------- behind the big messages ---------- */
+.scene-sky { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
+/* A fixed sky would cover the scrollbar. */
+.sheet .scene-sky { right: var(--bar, 0px); }
+/* The last message brings its own island. */
+.dawn .scene-sky, .dawn .scene-doors { display: none; }
+
+/* ---------- monsters ---------- */
+.arena-box { overflow: hidden; flex: none; }
+
+@media (max-width: 1020px) { .scene-doors span { display: none; } .scene-doors button.on span { display: block; } }
+/* Low windows: cut off some sky, keep everything that matters. */
+@media (max-height: 760px) and (min-width: 1021px) { .home .scene-view { margin-top: -58px; } .arena-box { height: 124px; } .arena-box canvas { margin-top: -20px; } }
+@media (min-width: 701px) and (max-width: 1020px) and (max-height: 760px) { .arena-box { height: 120px; } .arena-box canvas { margin-top: -24px; } }
