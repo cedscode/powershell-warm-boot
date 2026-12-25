@@ -1,0 +1,25 @@
+/** Loads every file with commands. Each one fills the registry by itself. */
+import "./types.js";
+import "./format.js";
+import "./objects.js";
+import "./data.js";
+import "./text.js";
+import "./files.js";
+import "./content.js";
+import "./registry.js";
+import "./procs.js";
+import "./services.js";
+import "./events.js";
+import "./accounts.js";
+import "./acl.js";
+import "./computer.js";
+import "./net.js";
+import "./firewall.js";
+import "./web.js";
+import "./smb.js";
+import "./tasks.js";
+import "./modules.js";
+import "./help.js";
+import "./session.js";
+import "./jobs.js";
+import "./remoting.js";

@@ -1,0 +1,53 @@
+/** Shared folders: what this machine offers, what it uses from others, and where \\REEF-01\Reef leads. */
+import { principal, token } from "./accounts.js";
+import { addrs, lookup, reach } from "./net.js";
+
+const low = x => String(x).toLowerCase();
+export const RIGHT = { Read: 1, Change: 2, Full: 3 };
+export const shareOf = (sys, name) => sys.s.smb.shares.find(x => low(x.name) === low(name)) ?? null, isMe = (sys, host) => ["localhost", ".", "127.0.0.1", low(sys.s.host), `${low(sys.s.host)}.registrykey.example`].includes(low(host)) || addrs(sys).some(a => a.ip === lookup(sys, host));
+/** The machine behind a name, if its door for shares is open. -> { sys } or { code: 53 } */
+export function serverOf(sys, host) { if (isMe(sys, host)) return { sys }; const r = reach(sys, { to: host, port: 445 }); return r.ok && r.sys ? { sys: r.sys } : { code: 53 }; }
+/** What somebody may do through a share: 0 nothing, 1 read, 2 change, 3 everything. The rights of the files come on top. */
+export function shareRight(sys, share, user) { const T = token(sys, user, true), hit = t => (share.access ?? []).filter(a => (a.type ?? "Allow") === t && T.sids.has(principal(sys, a.who)?.sid)); if (!principal(sys, user) || principal(sys, user).kind === "User" && sys.s.users[low(principal(sys, user).short)]?.on === false) return 0; const no = hit("Deny"); if (no.some(a => a.right === "Full" || a.right === "Read")) return 0; const yes = Math.max(0, ...hit("Allow").map(a => RIGHT[a.right] ?? 1)); return no.length ? Math.min(1, yes) : yes; }
+/** The other machine, as it looks through a share: the same state, but every question about rights also asks the share. far: the guest comes from another machine. */
+const through = (sys, share, far) => { const w = Object.create(sys, { share: { value: share }, far: { value: far } }); Object.defineProperty(w, "fs", { value: Object.create(sys.fs, { sys: { value: w, writable: true } }) }); return w; };
+/** May this happen through the share? acl.js asks this first. SYSTEM is nobody on other machines, so tasks that run as SYSTEM stay outside. */
+export const shareLets = (sys, user, how) => !sys.share || !(sys.far && principal(sys, user)?.kind !== "User") && shareRight(sys, sys.share, user) >= (/^(change|own|full)$/.test(how) ? 3 : /^(read|list|run)$/.test(how) ? 1 : 2);
+/** \\REEF-01\Reef\a.txt -> { sys, path, share } or { code: Win32 number }. The file system asks this for every path that starts with \\ and for mapped drives. */
+export function uncOf(sys, unc) {
+  const m = /^\\\\([^\\]+)(?:\\([^\\]+))?(.*)$/.exec(String(unc).replace(/\//g, "\\")); if (!m) return { code: 67 }; const r = serverOf(sys, m[1]); if (r.code) return { code: r.code }; const share = m[2] && shareOf(r.sys, m[2]); if (!share?.path) return { code: 67 };
+  return { sys: through(r.sys, share, r.sys !== sys), share, path: share.path.replace(/\\$/, "") + (m[3].replace(/\\+$/, "") || (/^[A-Z]:\\?$/i.test(share.path) ? "\\" : "")) };
+}
+export const mapOf = (sys, local) => sys.s.smb.maps.find(m => low(m.local ?? "") === low(String(local).replace(/\\$/, ""))) ?? null;
+export const mapState = (sys, m) => uncOf(sys, m.remote).code ? "Unavailable" : "OK";
+/** Use a folder of another machine. -> 0 or a Win32 number: 53 no such machine, 67 no such share, 5 no right, 85 the letter is taken. */
+export function mapDrive(sys, local, remote, user, keep = true) { const l = local ? local.replace(/\\$/, "").toUpperCase() : null; if (l && (mapOf(sys, l) || sys.s.drives[l[0]])) return 85; const r = uncOf(sys, remote); if (r.code) return r.code; if (!shareRight(r.sys, r.share, user)) return 5; sys.s.smb.maps.push({ local: l, remote: remote.replace(/\\$/, ""), ...(keep ? {} : { keep: false }) }); return 0; }
+export function unmap(sys, m) { sys.s.smb.maps = sys.s.smb.maps.filter(x => x !== m); }
+/** Offer a folder. -> 0 or a Win32 number: 2 no such folder, 2118 the name is taken, 1332 an unknown account. */
+export function addShare(sys, { name, path, desc = "", access = null, special = false }) { if (shareOf(sys, name)) return 2118; if (!sys.fs.isDir(path)) return 2; const A = access?.length ? access : [{ who: "Everyone", right: "Read", type: "Allow" }]; for (const a of A) if (!principal(sys, a.who)) return 1332; sys.s.smb.shares.push({ name, path: sys.fs.real(path) ?? path, desc, special, access: A.map(a => ({ type: "Allow", ...a })) }); return 0; }
+export function dropShare(sys, x) { sys.s.smb.shares = sys.s.smb.shares.filter(y => y !== x); }
+
+/* ---------- net share, net use, net view, net session ---------- */
+const LINE = "-".repeat(79), WHY = { 2: "The system cannot find the file specified.", 5: "Access is denied.", 53: "The network path was not found.", 67: "The network name cannot be found.", 85: "The local device name is already in use.", 1332: "No mapping between account names and security IDs was done.", 86: "The specified network password is not correct." };
+export const winText = n => WHY[n] ?? `Windows System Error ${n}`;
+export async function netSmb(c, args) {
+  const sys = c.sys, S = sys.s.smb, sub = low(args[0] ?? ""), A = args.slice(1), O = A.filter(a => /^\//.test(a)), W = A.filter(a => !/^\//.test(a)), has = r => O.some(o => r.test(o)), out = L => { for (const l of L) c.line(l); return 0; }, done = () => out(["The command completed successfully.", ""]), bad = (n, t) => { c.errLine(`System error ${n} has occurred.\n\n${t ?? winText(n)}\n`); return 2; }, help = (n, t) => { c.errLine(`${t}\n\nMore help is available by typing NET HELPMSG ${n}.\n`); return 2; }, low5 = c.sh.elevated === false, pad = (t, n) => String(t).padEnd(n);
+  if (sub === "share") {
+    if (!W.length) return out(["", `${pad("Share name", 13)}${pad("Resource", 32)}Remark`, "", LINE, ...[...S.shares].sort((a, b) => (b.special ? 1 : 0) - (a.special ? 1 : 0) || (low(a.name) < low(b.name) ? -1 : 1)).map(x => `${pad(x.name, 13)}${pad(x.path ?? "", 32)}${x.desc ?? ""}`), "The command completed successfully.", ""]);
+    const [n, path] = W[0].split(/=(.*)/s); if (path !== undefined) {
+      if (low5) return bad(5); const access = O.map(o => /^\/grant:(.+),(full|change|read)$/i.exec(o)).filter(Boolean).map(m => ({ who: m[1], right: m[2][0].toUpperCase() + m[2].slice(1).toLowerCase() })), desc = O.map(o => /^\/remark:(.*)$/i.exec(o)?.[1]).find(Boolean)?.replace(/^"|"$/g, "") ?? "", wrong = O.find(o => !/^\/(grant|remark|users|unlimited|cache):?/i.test(o)); if (wrong) return help(3506, `The option ${wrong.toUpperCase()} is unknown.`);
+      const e = addShare(sys, { name: n, path: c.path(path), desc, access }); if (e === 2118) return help(2118, "The name has already been shared."); if (e === 2) return help(2116, "The device or directory does not exist."); if (e) return bad(e); return out([`${n} was shared successfully.`, ""]);
+    }
+    const x = S.shares.find(y => low(y.name) === low(n) || low(y.path ?? "") === low(n)); if (!x) return help(2310, "This shared resource does not exist."); if (has(/^\/del(ete)?$/i)) { if (low5) return bad(5); dropShare(sys, x); return out([`${x.name} was deleted successfully.`, ""]); } if (O.length) { c.errLine("This server cannot change that with net share. Try Grant-SmbShareAccess or Set-SmbShare."); return 1; }
+    const row = (a, b) => `${pad(a, 18)}${b}`; return out([row("Share name", x.name), row("Path", x.path ?? ""), row("Remark", x.desc ?? ""), row("Maximum users", "No limit"), row("Users", ""), row("Caching", "Manual caching of documents"), ...(x.access ?? []).map((a, i) => row(i ? "" : "Permission", `${principal(sys, a.who)?.full ?? a.who}, ${a.type === "Deny" ? "DENY" : { Full: "FULL", Change: "CHANGE", Read: "READ" }[a.right]}`)), "The command completed successfully.", ""]);
+  }
+  if (sub === "use") {
+    const show = m => { const st = mapState(sys, m), r = `${pad(m.remote, 26)}`, h = `${pad(st, 13)}${pad(m.local ?? "", 10)}`; return m.remote.length > 25 ? [`${h}${m.remote}`, `${" ".repeat(49)}Microsoft Windows Network`] : [`${h}${r}Microsoft Windows Network`]; };
+    if (!A.length) return S.maps.length ? out(["New connections will be remembered.", "", "", `${pad("Status", 13)}${pad("Local", 10)}${pad("Remote", 26)}Network`, "", LINE, ...S.maps.flatMap(show), "The command completed successfully.", ""]) : out(["New connections will be remembered.", "", "There are no entries in the list.", ""]);
+    const letter = /^([a-z]:|\*)$/i.exec(W[0] ?? "") ? W[0].toUpperCase() : null, unc = W.find(w => w.startsWith("\\\\")); if (has(/^\/del(ete)?$/i)) { if (W[0] === "*") { S.maps = []; return done(); } const m = letter ? mapOf(sys, letter) : S.maps.find(x => low(x.remote) === low(unc ?? "")); if (!m) return help(2250, "The network connection could not be found."); unmap(sys, m); return out([`${m.local ?? m.remote} was deleted successfully.`, ""]); }
+    if (!unc) { const m = letter && mapOf(sys, letter); if (!m) return help(2250, "The network connection could not be found."); return out([`${pad("Local name", 18)}${m.local}`, `${pad("Remote name", 18)}${m.remote}`, `${pad("Resource type", 18)}Disk`, `${pad("Status", 18)}${mapState(sys, m)}`, `${pad("# Opens", 18)}0`, `${pad("# Connections", 18)}1`, "The command completed successfully.", ""]); }
+    if (has(/^\/(user|savecred|smartcard)/i) || W.length > (letter ? 2 : 1)) { c.errLine("This server always connects with your own name and password. Leave out the user and the password."); return 1; } const free = letter === "*" ? [..."ZYXWVUTSRQPONMLKJIHG"].map(x => `${x}:`).find(l => !mapOf(sys, l) && !sys.s.drives[l[0]]) : letter, e = mapDrive(sys, free, unc, c.sh.user, !has(/^\/persistent:no$/i)); if (e) return bad(e); if (letter === "*") c.line(`Drive ${free} is now connected to ${unc}.\n`); return done();
+  }
+  if (sub === "view") { const h = (W[0] ?? "").replace(/^\\\\/, ""); if (!h) return bad(1231, "The network location cannot be reached. For information about network troubleshooting, see Windows Help."); const r = serverOf(sys, h); if (r.code) return bad(r.code); const L = r.sys.s.smb.shares.filter(x => !x.special || has(/^\/all$/i)); if (!L.length) return out(["There are no entries in the list.", ""]); const w = Math.max(10, ...L.map(x => x.name.length)) + 2; return out([`Shared resources at \\\\${h}`, "", "", "", `${pad("Share name", w)}Type  Used as  Comment`, "", LINE, ...L.map(x => `${pad(x.name, w)}${pad(x.path ? "Disk" : "IPC", 6)}${pad(S.maps.find(m => low(m.remote) === low(`\\\\${h}\\${x.name}`))?.local ?? "", 9)}${x.desc ?? ""}`), "The command completed successfully.", ""]); }
+  if (sub === "session" || sub === "file") { if (low5) return bad(5); return out(["There are no entries in the list.", ""]); } c.errLine(`net ${sub} is real, but this server does not have it.`); return 1;
+}
