@@ -3,3 +3,5 @@ dist
 tmp
 progress.json.tmp
 progress.json
+page.json
+plan.json

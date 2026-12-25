@@ -5,10 +5,11 @@
 import { ALL, EGGS, PODS, byId, eggById } from "./missions/index.js";
 import { BREAKS, GAPS, LOOKED, due, hatch, plan, ripe, round, schedule } from "./again.js";
 import { LINES } from "./lines.js";
+import { blank, join, tidy } from "./drills.js";
 
 /** wind: the sound of the waves. bash: the cards show the Linux twin of a command. */
 export const SETTINGS = { sound: true, volume: 0.5, keys: false, wind: false, motion: "auto", storm: true, teach: true, bash: true, size: 15, nudge: 20 };
-export const fresh = () => ({ v: 1, started: null, done: {}, at: {}, birds: {}, reps: {}, calls: {}, nights: [], days: [], tested: [], settings: { ...SETTINGS }, stop: null, skip: null });
+export const fresh = () => ({ v: 1, started: null, done: {}, at: {}, birds: {}, reps: {}, calls: {}, nights: [], days: [], tested: [], settings: { ...SETTINGS }, stop: null, skip: null, practice: blank() });
 
 /* ---------- reading a saved file ---------- */
 const isObj = x => !!x && typeof x === "object" && !Array.isArray(x), has = (o, k) => typeof k === "string" && Object.hasOwn(o, k), pairs = x => Object.entries(isObj(x) ? x : {});
@@ -32,7 +33,7 @@ export function normalize(raw) {
   if (Array.isArray(raw.nights)) p.nights = raw.nights.filter(n => isObj(n) && typeof n.id === "string").map(n => ({ ...n, at: num(n.at), secs: num(n.secs), hints: Math.round(num(n.hints, 0, 3)) })).slice(-200);
   if (Array.isArray(raw.days)) p.days = [...new Set(raw.days.filter(isDay))].sort(); if (Array.isArray(raw.tested)) p.tested = [...new Set(raw.tested.filter(id => PODS.some(x => x.id === id)))];
   if (isObj(raw.settings)) for (const k of Object.keys(SETTINGS)) { const v = raw.settings[k]; if (typeof v === typeof SETTINGS[k]) p.settings[k] = RANGE[k] ? num(v, ...RANGE[k]) : v; }
-  if (isObj(raw.stop) && has(byId, raw.stop.mission)) p.stop = { mission: raw.stop.mission, at: num(raw.stop.at) }; if (isDay(raw.skip)) p.skip = raw.skip; return p;
+  if (isObj(raw.stop) && has(byId, raw.stop.mission)) p.stop = { mission: raw.stop.mission, at: num(raw.stop.at) }; if (isDay(raw.skip)) p.skip = raw.skip; p.practice = tidy(raw.practice); return p;
 }
 /** Of two calendars, keep for every id the entry that was used last. */
 const later = (old, now, when) => { const out = { ...old }; for (const [id, z] of Object.entries(now)) { const o = old[id]; out[id] = !o || when(z) >= when(o) ? z : o; } return out; };
@@ -40,7 +41,7 @@ const later = (old, now, when) => { const out = { ...old }; for (const [id, z] o
 export function merge(a, b) {
   const x = normalize(a), y = normalize(b), [old, now] = (x.saved ?? 0) <= (y.saved ?? 0) ? [x, y] : [y, x], seen = z => z.seen ?? z.at, started = Math.min(old.started ?? Infinity, now.started ?? Infinity), N = new Map([...old.nights, ...now.nights].map(n => [n.at, n]));
   return {
-    ...now, done: { ...old.done, ...now.done }, birds: later(old.birds, now.birds, seen), calls: later(old.calls, now.calls, seen), reps: later(old.reps, now.reps, z => z.at ?? 0), days: [...new Set([...old.days, ...now.days])].sort(), tested: [...new Set([...old.tested, ...now.tested])],
+    ...now, practice: join(old.practice, now.practice), done: { ...old.done, ...now.done }, birds: later(old.birds, now.birds, seen), calls: later(old.calls, now.calls, seen), reps: later(old.reps, now.reps, z => z.at ?? 0), days: [...new Set([...old.days, ...now.days])].sort(), tested: [...new Set([...old.tested, ...now.tested])],
     started: Number.isFinite(started) ? started : null, nights: [...N.values()].sort((p, q) => p.at - q.at).slice(-200)
   };
 }

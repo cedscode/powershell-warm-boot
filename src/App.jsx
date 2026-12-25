@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { byId } from "./game/missions/index.js";
 import { setSound } from "./game/sound.js";
-import { useProgress } from "./game/store.js";
+import { planned } from "./game/practice.js";
+import { useCoach, useProgress } from "./game/store.js";
 import { visit } from "./game/progress.js";
 import { Prefs } from "./components/Bits.jsx";
 import { Calls } from "./views/Calls.jsx";
@@ -28,12 +29,13 @@ function useSitting() {
 const NAMES = { pool: "Tide pool", storm: "Storm watch", calls: "Screening call", book: "Commands", notes: "Field notes", sandbox: "Sandbox", settings: "Settings" };
 
 export default function App() {
-  const { p, sync, update } = useProgress(), [[view = "", arg], go] = useRoute(), calm = useCalm(p?.settings.motion), sit = useSitting(), started = !!p?.started, name = (view === "m" ? byId[arg]?.title : NAMES[view]) ?? "";
+  const { p, sync, update } = useProgress(), coach = useCoach(), [[view = "", arg], go] = useRoute(), calm = useCalm(p?.settings.motion), sit = useSitting(), started = !!p?.started, name = (view === "m" ? byId[arg]?.title : NAMES[view]) ?? "";
   useEffect(() => { if (p) setSound(p.settings); }, [p?.settings]); useEffect(() => { document.documentElement.dataset.motion = calm ? "less" : "full"; }, [calm]); useEffect(() => { document.title = started && name ? `${name} - Warm Boot` : "Warm Boot"; }, [name, started]);
   useEffect(() => { if (started) update(q => visit(q)); }, [started]); // one more day on the island, if it is a new day
-  if (!p) return <main className="dark">Looking for the light switch…</main>;
+  useEffect(() => { if (coach && started && planned(p, coach) !== p) update(q => planned(q, coach)); }, [p, coach, started]); // practice for a new day, after a mission, or from Claude
+  if (!p || !coach) return <main className="dark">Looking for the light switch…</main>;
   if (!started) return <Intro calm={calm} onEnter={() => { update(q => visit(q)); go("m/a1"); }} />;
-  const at = { p, update, go, calm, sit, sync, set: s => update(q => ({ ...q, settings: { ...q.settings, ...s } })) };
+  const at = { p, coach, update, go, calm, sit, sync, set: s => update(q => ({ ...q, settings: { ...q.settings, ...s } })) };
   const screen = () => {
     if (view === "m" && byId[arg]) return <Mission key={arg} id={arg} {...at} />;
     if (view === "pool") return <Pool key={arg ?? "due"} only={arg} {...at} />;
