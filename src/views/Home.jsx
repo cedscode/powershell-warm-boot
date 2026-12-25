@@ -11,6 +11,7 @@ import { CARDS, prize, unlocked } from "../game/book.js";
 import { dueCalls, openCalls } from "../game/calls.js";
 import { ROUND } from "../game/pool.js";
 import { play } from "../game/sound.js";
+import { Practice } from "../components/Practice.jsx";
 
 export const Saved = ({ sync }) => <span className={`saved ${sync === "error" ? "error" : ""}`}><Icon name="disk" color={sync === "error" ? C.coral : C.s3} />{{ file: "Saved in progress.json", browser: "Saved in this browser only", error: "Could not write progress.json. The browser has a copy.", loading: "Loading" }[sync]}</span>;
 /** The monster as a dark shape, until you have met it. */
@@ -31,7 +32,7 @@ function HutPanel({ pod, p, next, go }) {
 /** One line of the list: a lantern that is lit when something is due. */
 const Due = ({ lit, title, text, mins, ...rest }) => <li><button type="button" className={`due ${lit ? "lit" : ""}`} {...rest}><Sprite pix={lantern(lit ? "on" : "off")} scale={2} /><span className="two"><strong>{title}</strong><small>{text}</small></span>{mins && <em>{mins}</em>}</button></li>;
 
-export function Home({ p, update, go, calm, sync }) {
+export function Home({ p, coach, update, go, calm, sync }) {
   const next = nextUp(p), rerun = roundNow(p), lead = rerun ?? next, had = unlocked(p).size, nPod = next ? PODS.findIndex(x => x.id === next.pod) : -1, [picked, pick] = useState(nPod < 0 ? PODS.length - 1 : nPod), pod = PODS[picked], last = lastDone(p), half = next && p.at[next.id]?.done.filter(Boolean).length, n = megawatts(p);
   const pods = useMemo(() => podsLit(p), [p]), birds = useMemo(() => Object.entries(p.birds).sort((a, b) => b[1].at - a[1].at).slice(0, 22).map(([id, b]) => [id, b.known]), [p.birds]);
   const start = () => { play("click"); go(`m/${lead.id}`); }, other = () => { play("click"); update(q => notToday(q)); go(`m/${next.id}`); };
@@ -49,6 +50,7 @@ export function Home({ p, update, go, calm, sync }) {
     <div className="shore"><section className="todo" aria-label="What to do">
       {lead ? <button type="button" className="btn main huge" onClick={start}><span className="two"><strong>{rerun ? "Once more" : half ? "Carry on" : "Next"}: {lead.title}</strong><small>{rerun ? old(rerun) : sub + more}</small></span><Key>Enter</Key></button> : <div className="over">{n >= FULL ? <><h2>All the lights are on.</h2><p>Every mission is done. The tide pool, the calls and the storm watch keep it that way.</p></> : <><h2>Every mission is done.</h2><p>{Math.round((FULL - n) * 10) / 10} MW are still missing. They come from the tide pool: a command counts when you still know it two days later, and {EGGS.length - sure(p)} of {EGGS.length} are not there yet.</p></>}</div>}
       {rerun && next && <button type="button" className="btn plain wide" onClick={other}><span className="two"><strong>Something new: {next.title}</strong><small>{sub}{more}</small></span></button>}
+      <Practice p={p} coach={coach} go={go} />
       <h2 className="today">{waits ? "Due today" : "Nothing is due today"}</h2>
       <ul className="dues">
         <Due lit={due.length > 0} title="Tide pool" text={!flock ? "Finish a mission first. Then crabs move in, and ask." : due.length ? `${plural(asks, "crab")} ${asks === 1 ? "wants" : "want"} to know if you remember.` : `Nobody has a question. The next one asks ${ago(wake)}.`} mins={flock ? "1 min" : null} onClick={() => go("pool")} disabled={!flock} />
