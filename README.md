@@ -34,6 +34,7 @@ The server behaves like Windows Server 2025 with PowerShell 7.6. The notes say w
 - **Any way that works counts.** The game looks at the server, not at which command you typed. `ls` is as good as `Get-ChildItem`.
 - **Breaking something else does not count.** If a file, an account or a service got lost on the way, Buck names it. Repair it, or press "Rewind step".
 - **Forgot a command?** F2 opens the command book next to the terminal. The first time you play a mission, looking something up is free. In a round from memory it counts as help.
+- **What does this word do?** While you type, the panel under the prompt explains every word: the command, each parameter, each value. An unfinished word shows what it can become, except in rounds from memory, in boss fights and in the storm.
 - **Stuck?** F1 asks Buck, the hermit crab. The help comes in four levels: a question, the tool, the option, the answer.
 - **What went through the pipe?** F3 shows the X-ray: every command of your last line, and which objects came out of it.
 - **Not in the mood for a round?** "Something new" on the island takes you to the next mission instead. The round waits until tomorrow.
