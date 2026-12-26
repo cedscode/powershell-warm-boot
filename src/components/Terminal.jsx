@@ -7,6 +7,7 @@ import { keyName } from "../term/tty.js";
 import { Editor } from "./Editor.jsx";
 import { letterSize } from "./fit.js";
 import { Icon, Sprite } from "./Sprite.jsx";
+import { Words } from "./Words.jsx";
 
 const Parts = ({ parts }) => parts.map((p, i) => p.c || p.s ? <span key={i} className={p.c || undefined} style={p.s}>{p.t}</span> : p.t);
 const Line = memo(function Line({ l }) { return <div className={`ln ${l.kind}`}><Parts parts={l.parts} /></div>; });
@@ -40,9 +41,9 @@ function Fx({ fx }) {
 }
 
 /**
- * desk: from game/desk.js. onHint: F1. size: font size in px. still: true while a window covers the terminal, so keys go there.
+ * desk: from game/desk.js. onHint: F1. size: font size in px. still: true while a window covers the terminal, so keys go there. quiz: from memory, so the explanations under the prompt suggest nothing.
  */
-export function Terminal({ desk, onHint, size = 15, still = false, label = "Terminal", children }) {
+export function Terminal({ desk, onHint, size = 15, still = false, quiz = false, label = "Terminal", children }) {
   const { tty } = desk; useSyncExternalStore(tty.subscribe, () => tty.v); const box = useRef(null), field = useRef(null), probe = useRef(null), stick = useRef(true), sized = useRef(""), [on, setOn] = useState(false), [dim, setDim] = useState({ rows: tty.rows, cols: tty.cols, cell: [9, 21] }), [fs, setFs] = useState(size);
   const focus = useCallback(() => field.current?.focus({ preventScroll: true }), []);
   useEffect(() => { tty.hooks.copy ??= t => { navigator.clipboard?.writeText(t).catch(() => {}); }; }, [tty]);
@@ -78,6 +79,7 @@ export function Terminal({ desk, onHint, size = 15, still = false, label = "Term
       {full ? S.kind === "edit" ? <Editor ed={S.ed} rows={dim.rows} cols={dim.cols} cell={dim.cell} poke={k => k ? tty.key(k) : tty.touch()} /> : <Live S={S} />
         : <div className="text" role="log" aria-live="off">{tty.lines.map(l => <Line key={l.id} l={l} />)}{S ? <div className="ln more"><span className="rev">-- More --</span> {S.pct}%</div> : tty.input ? <Prompt tty={tty} on={on} /> : <div className="ln now"><Parts parts={tty.tail} />{!desk.fx && <span className="cur wait"> </span>}</div>}{bars.map((b, i) => <div key={i} className="ln"><Parts parts={b} /></div>)}</div>}
     </div>
+    {!full && <Words tty={tty} v={tty.v} quiz={quiz} />}
     <textarea ref={field} className="field" aria-label={`${label}. Type commands here. Shift+Tab leaves.`} autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck="false" rows="1" onFocus={() => setOn(true)} onBlur={() => setOn(false)} onKeyDown={down}
       onInput={e => { if (e.nativeEvent.isComposing) return; const t = e.currentTarget.value; e.currentTarget.value = ""; for (const ch of t) tty.key(ch === "\n" ? "Enter" : ch); }} onCompositionEnd={e => { const t = e.currentTarget.value; e.currentTarget.value = ""; for (const ch of t) tty.key(ch); }} onPaste={e => { e.preventDefault(); stick.current = true; tty.paste(e.clipboardData.getData("text")); }} />
     <Fx fx={desk.fx} />{children}
